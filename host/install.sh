@@ -57,9 +57,30 @@ if [ -n "$root" ]; then
 fi
 
 uid=$(id -u)
+# 動いていれば外してから入れ直す（plist の変更を読ませるため）。bootout は、launchd が外し終える前に返ることがあり、
+# 直後の bootstrap が「Bootstrap failed: 5: Input/output error」で落ちうるので、外れるまで待ち、bootstrap も間を置いて試し直す。
+# 1 つが入らなくても、残りは入れてから、入らなかった物を出して 1 で終わる。
+failed=()
 for name in "${labels[@]}"; do
-  # 動いていれば外してから入れ直す（plist の変更を読ませるため）。
-  launchctl bootout "gui/$uid/$prefix.$name" 2>/dev/null || true
-  launchctl bootstrap "gui/$uid" "$agents/$prefix.$name.plist"
+  target="gui/$uid/$prefix.$name"
+  launchctl bootout "$target" 2>/dev/null || true
+  for _ in $(seq 1 20); do
+    launchctl print "$target" >/dev/null 2>&1 || break
+    sleep 0.5
+  done
+  ok=""
+  for try in 1 2 3; do
+    if launchctl bootstrap "gui/$uid" "$agents/$prefix.$name.plist"; then
+      ok=1
+      break
+    fi
+    echo "$name の bootstrap が落ちた（$try 度目）。2 秒待って試し直す" >&2
+    sleep 2
+  done
+  [ -n "$ok" ] || failed+=("$name")
 done
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "入らなかった: ${failed[*]}（launchctl print $prefix… で様子を見て、install.sh を打ち直す）" >&2
+  exit 1
+fi
 echo "入れて起こした: ${labels[*]}（確かめは docs/run.md の「host に入れる」）"

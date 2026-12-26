@@ -11,7 +11,7 @@
 
 ## container の Prometheus を起こす
 
-image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で留める）。設定（`container/prometheus.yml`）は、本体の checkout の `container/` を読むだけで mount する。
+image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で留める）。設定（`container/prometheus.yml`）は、本体の checkout の `container/` を読むだけで mount する。本体の checkout は main のまま置く前提（ほかの branch に替える・動かす・消すと、次に起こし直した時（`roster setup`・版上げ）にその設定で起きるか、起きない。作業は worktree でする）。
 
 1. volume を作り、image の user（nobody。65534）が書けるかを見る。
 
@@ -77,12 +77,33 @@ curl -s 'http://127.0.0.1:8810/api/v1/query?query=up' | grep -o '"job":"[a-z]*"'
 curl -s 'http://127.0.0.1:8810/api/v1/query?query=count(machine_metrics_container_cpu_seconds_total)'
 ```
 
-log は `~/Library/Logs/machine-metrics/`（job は読めない時だけ書く）。
+入った版を見る（container の Prometheus の v3.17.0 と違えば、結果のページに書き、「版を上げる」でそろえる）:
+
+```sh
+prometheus --version | head -1
+node_exporter --version | head -1
+```
+
+log は `~/Library/Logs/machine-metrics/`。job は、部分が読めなくなった初めの回と、また読めた回だけ書く（続く回の数は `machine_metrics_job_errors_total`）。agent は送り先が止まっている間、試し直すたびに書く。log を回す仕組みは無い（newsyslog は root の設定）ので、大きくなったら消す（常駐は書き続けてよい）。
 
 ## 版を上げる
 
 - container の Prometheus: 新しい版の digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file（linux/arm64 の digest）と `ci/images.env`（CI の promtool。linux/amd64 の digest を写しの 3 つとも）を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
 - host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じ版にそろえて、CEO が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入った版は `prometheus --version`・`node_exporter --version` で見る。
+
+## 値の写しを取る（DevOps Engineer メンバー）
+
+container を止めてから、使い捨ての container で volume の中身を host の folder へ写し、また起こす（止めている間の値は agent が貯めて、起こした後に送る。24 時間まで）。lifecycle と admin の API を付けていないので、動かしたまま snapshot は取らない。
+
+```sh
+container stop machine-metrics.box
+container run --rm -v machine-metrics-data-v1:/prometheus:ro -v "<写しの folder>:/out" --user 0 --entrypoint sh \
+  quay.io/prometheus/prometheus:v3.17.0@sha256:edf14390f821ce04e6544c7e32624348af1e366f896774009b22ca626f8fc6e7 \
+  -c 'test -z "$(ls -A /out)" && cp -a /prometheus/. /out/'
+container start machine-metrics.box
+```
+
+戻す時は、止めて、volume の中身を消して写しを入れ、持ち主を nobody にしてから起こす（`cp -a /in/. /prometheus/ && chown -R 65534:65534 /prometheus`）。
 
 ## 止める・戻す
 

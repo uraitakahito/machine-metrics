@@ -229,6 +229,24 @@ class OnceTest(unittest.TestCase):
         job.once(self.textfile, self.state, self.readers(ps_line(5, START_A, "0:04.00", "w")), self.clock)
         self.assertIn('machine_metrics_process_cpu_seconds_total{name="w"} 3.0\n', self.read())
 
+    def test_error_logged_once_until_recovered(self):
+        import contextlib
+        import io
+
+        ps1 = ps_line(5, START_A, "0:01.00", "w")
+
+        def run(fail):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                job.once(self.textfile, self.state, self.readers(ps1, fail=fail), self.clock)
+            return err.getvalue()
+
+        self.assertIn("container を読めない", run(("container",)))
+        self.assertEqual(run(("container",)), "")
+        self.assertIn('machine_metrics_job_errors_total{part="container"} 2\n', self.read())
+        self.assertIn("container をまた読めた", run(()))
+        self.assertIn("container を読めない", run(("container",)))
+
     def test_bad_lines_counted(self):
         text = ps_line(5, START_A, "0:01.00", "w") + "\n  6 broken\n"
         job.once(self.textfile, self.state, self.readers(text), self.clock)
