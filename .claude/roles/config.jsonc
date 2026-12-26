@@ -1,12 +1,17 @@
 // この repo（とその上の folder）で、roster でメンバーを起こしたときの設定。書いていない欄は既定のまま。
 {
   // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
-  // CI（.github/workflows/ci.yml の lint と test）と同じ物。試験は host の /usr/bin/python3（3.9）で流す。
+  // CI（.github/workflows/ci.yml の lint・test と、config の test-install）と同じ物。試験は host の /usr/bin/python3（3.9）で流す。
+  // promtool の照らし（job config の残り）は、手元に promtool が無いので CI に任せる。
   "push": {
     "checks": [
       {
         "name": "lint",
         "run": ["ci/lint.sh"],
+      },
+      {
+        "name": "test-install",
+        "run": ["ci/test-install.sh"],
       },
       {
         "name": "test",

@@ -1,0 +1,6 @@
+# container の Prometheus（machine-metrics.box）の設定。自分では何も引かず、host の agent からの remote write を受けて保存するだけ。
+# 保持（90 日・5 GB）と受けの口は、起こす命令の旗で決める（docs/run.md）。
+storage:
+  tsdb:
+    # 送り先が止まった後に agent が後から送る、古い値を受け入れる長さ（agent が貯める 24 時間に合わせる）。
+    out_of_order_time_window: 24h

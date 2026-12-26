@@ -26,3 +26,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: python3 --version
       - run: python3 -m unittest discover -s tests -t . -v
+  # 設定と job の出力を、公式の image の promtool で照らす。image は linux/amd64 の digest で留める（host で動かすのと同じ v3.17.0）。
+  # prometheus の image は busybox なので job の container にせず、runner の docker で promtool だけを打つ。
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PROMETHEUS_IMAGE: quay.io/prometheus/prometheus:v3.17.0@sha256:d186bac2228c7c13e8e5f882c19239eaea083061282dc8e9586450fcea049bc9
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker pull "$PROMETHEUS_IMAGE"
+      - name: host の agent の設定
+        run: docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config --agent host/agent.yml
+      - name: container の Prometheus の設定
+        run: docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config container/prometheus.yml
+      - name: job の出力の字
+        run: python3 ci/render-sample.py | docker run --rm -i --entrypoint promtool "$PROMETHEUS_IMAGE" check metrics
+      - name: host/install.sh が置く file
+        run: ci/test-install.sh
