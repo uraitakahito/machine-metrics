@@ -51,6 +51,7 @@
     // 語は丸ごとの一致で、末尾の * だけ前方一致。uid は 501。
     // 当たらない形（守りの外）: launchctl kill のほかの signal の字・~/Library/… の書き方（shell が開く前の字で当てるため）・pid を名指す kill・
     // 引数の無い brew upgrade（版は brew pin で留まる）・install.sh と uninstall.sh（中の launchctl は当てない）。
+    // pkill・killall と pid を名指さない kill は、roster の guard がこの宣言と関わりなく、どのメンバーからも止める（台帳 #89）。
     "machine-metrics-host": {
       "guard": "tpm",
       "match": [
@@ -73,6 +74,10 @@
         "launchctl stop io.github.uraitakahito.machine-metrics*",
         "brew uninstall prometheus",
         "brew uninstall node_exporter",
+        "brew remove prometheus",
+        "brew remove node_exporter",
+        "brew rm prometheus",
+        "brew rm node_exporter",
         "brew upgrade prometheus",
         "brew upgrade node_exporter",
         "brew unpin prometheus",
