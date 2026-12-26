@@ -1,71 +1,53 @@
 #!/usr/bin/env bash
-# file に書いた image（<registry>/<名>@sha256:<digest>）を、先に手元（runner）に取る。取り損ねたら、取りだけをやり直す。
-# 後の docker build・docker run は、取ってある物を使う。
-# 訳: registry（ECR Public・ghcr.io）との通信は、たまに切れる。2026-12-16 は、docker build が元の image の層を取る途中で
-# 4 分止まり、DNS も引けずに落ちた（AI-90。その時の取り先は Docker Hub）。build ごとやり直すと、本物の落ちも 2 度流れて見えにくくなるので、やり直すのは取りだけ。
-# digest で固めてあるので、取り直しても中身は変わらない。
-#   - 1 回の取りは PULL_IMAGE_TRY_SECONDS 秒で切る（止まったまま待たない。ふつうは 10 秒ほど）。
-#   - 待ちは PULL_IMAGE_WAIT 秒から倍ずつ、PULL_IMAGE_MAX_WAIT 秒まで延ばす。始めから PULL_IMAGE_TOTAL_SECONDS 秒たつまで取り直し、
-#     その終わりの 1 回も取れなければ落ちる（数分続く不調を越えられる長さ。回数で切ると、DNS の誤りはすぐ返るので、数十秒で尽きる）。
-#   - 在らない image・digest・CPU の違い（書き違い）と、取った物が digest と違う時は、待っても直らないので、やり直さずに落ちる。
-#   - login が断られた時（incorrect username or password・too many failed login attempts）も、やり直さずに落ちる。待っても直らず、続けて取りに行くと
-#     断りが長引きうる（AI-92。Docker Hub が、runner の共用の login を断った）。unauthorized の字だけでは止めない。
-#     release で image を置いた後の取り直しが、registry の一時の断りで落ちると、版が半分だけ出た形になる。
-#   - 取りすぎの断り（toomanyrequests）だけなら取り直す。ECR Public の login 無しの上限は 1 秒に 1 回なので、待てば越えられる。
-# やり直したら warning を出す（通った回でも、起きたことが run の画面に残る）。
-# 使い方: ci/pull-image.sh <file>…（例: ci/pull-image.sh Containerfile ci/upstream.env）
+# CI の image を digest で取る（roster の .github/scripts/pull-image.sh の写し。roster#710・AI-117）。取るのは registry（ghcr.io・ECR Public・Docker Hub）の向こうの手で、
+# 2 つの形で落ちる。
+# - 一時の誤り: token の口が EOF で切れるなど（AI-72。2026-12-04 の pagetray-e2e、run 47403296357 の 1 度目で、
+#   ghcr.io の /token が EOF を返して落ちた）。同じ registry で取り直せば通る。
+# - registry が断り続ける: 匿名で取る量の上限など（AI-117。2026-12-26 の nats-e2e、run 51924228741 の 1 度目で、
+#   ECR Public が 3 度とも toomanyrequests: Data limit exceeded を返した。GitHub の runner は IP を分け合うので、
+#   こちらの取る量と関わりなく当たる）。同じ registry で取り直しても通らない。
+# image は digest で固めてあるので、取り直しても、同じ digest の写しを別の registry から取っても、取る物は変わらない
+# （docker が中身を digest で照らす）。そこで 1 つの image に写しの ref をいくつも書けるようにし、
+# 前の ref から順に、ref ごとに 3 度まで試す。試験は流し直さない。取り直した・替えた回は warning を出す
+# （落ちずに済んだ回も、印で数えられるように）。
+# この repo でも、2026-12-26 の machine-metrics#3 の job test で、ECR Public が 3 度とも Data limit exceeded を返した（台帳 #2380）。
+# 使い方: ci/pull-image.sh <image@sha256:...>[,<同じ digest の写し@sha256:...>...]...
+#   取れた ref を、引数の順に 1 行ずつ標準出力に出す（写しから取った時は、その ref で起こす）。
 set -euo pipefail
 
-if [ $# -eq 0 ]; then
-  echo "使い方: ci/pull-image.sh <file>…" >&2
-  exit 2
-fi
-try_seconds=${PULL_IMAGE_TRY_SECONDS:-120}
-first_wait=${PULL_IMAGE_WAIT:-10}
-max_wait=${PULL_IMAGE_MAX_WAIT:-60}
-total_seconds=${PULL_IMAGE_TOTAL_SECONDS:-480}
+tries=${PULL_IMAGE_TRIES:-3}
+wait_seconds=${PULL_IMAGE_WAIT:-5}
 
-# 取る前に、どの file にも image が在るかを見る（黙って 0 個を取って通らない）。注の行は読まない。
-refs=()
-for file in "$@"; do
-  found=$(sed '/^[[:space:]]*#/d' "$file" | grep -oE '[a-z0-9.-]+\.[a-z]+/[A-Za-z0-9._/:-]+@sha256:[0-9a-f]{64}') || {
-    echo "NG: $file に、digest の付いた image が無い" >&2
-    exit 1
-  }
-  while IFS= read -r ref; do refs+=("$ref"); done <<<"$found"
-done
-
-log=$(mktemp)
-trap 'rm -f "$log"' EXIT
-SECONDS=0
-for ref in "${refs[@]}"; do
-  wait=$first_wait
-  while true; do
-    code=0
-    timeout -k 5 "$try_seconds" docker pull --quiet "$ref" >"$log" 2>&1 || code=$?
-    [ "$code" -ne 0 ] || break
-    cat "$log" >&2
-    if grep -qiE 'incorrect username or password|too many failed login attempts' "$log"; then
-      echo "::error::$ref の registry が login を断った（待っても直らず、続けて取りに行くと断りが長引きうるので、やり直さない）"
-      exit 1
+pull() {
+  local ref=$1 try
+  for try in $(seq 1 "$tries"); do
+    # docker の出力は標準エラーへ。標準出力には、取れた ref だけを出す。
+    if docker pull --quiet "$ref" >&2; then
+      return 0
     fi
-    if grep -qiE 'manifest unknown|no matching manifest|not found|denied|repository does not exist|invalid reference|(manifest|layer|config) verification failed|unexpected commit digest' "$log"; then
-      echo "::error::$ref が registry に無いか、取る許しが無いか、digest と違う（名か digest の書き違いなど。やり直さない）"
-      exit 1
+    if [ "$try" -lt "$tries" ]; then
+      echo "::warning::$ref の取得が落ちた（$try 度目）。$((wait_seconds * try)) 秒待って取り直す" >&2
+      sleep $((wait_seconds * try))
     fi
-    why="誤りが返った"
-    # 124 は timeout が切った印。TERM で終わらず KILL で切った時は 137。
-    case "$code" in 124 | 137) why="${try_seconds} 秒で終わらないので切った" ;; esac
-    left=$((total_seconds - SECONDS))
-    if [ "$left" -le 0 ]; then
-      echo "::error::$ref を取れないまま ${SECONDS} 秒たった（終わりの回は、${why}）"
-      exit 1
-    fi
-    [ "$wait" -le "$max_wait" ] || wait=$max_wait
-    [ "$wait" -le "$left" ] || wait=$left
-    echo "::warning::$ref を取り損ねた（${why}。始めから ${SECONDS} 秒）。${wait} 秒待って取り直す"
-    sleep "$wait"
-    wait=$((wait * 2))
   done
-  echo "取った: $ref"
+  return 1
+}
+
+for arg in "$@"; do
+  IFS=, read -ra refs <<<"$arg"
+  got=
+  for i in "${!refs[@]}"; do
+    if pull "${refs[i]}"; then
+      got=${refs[i]}
+      break
+    fi
+    if [ "$((i + 1))" -lt "${#refs[@]}" ]; then
+      echo "::warning::${refs[i]} を $tries 度取れなかった。次の写し ${refs[i + 1]} から取る" >&2
+    fi
+  done
+  if [ -z "$got" ]; then
+    echo "::error::$arg を取れなかった（写し ${#refs[@]} つとも、$tries 度ずつ試した）" >&2
+    exit 1
+  fi
+  echo "$got"
 done
