@@ -1,0 +1,4 @@
+[
+  {"blockReadBytes": 492068864, "blockWriteBytes": 165523456, "cpuUsageUsec": 203398022, "cpuUtilization": 0.0006392827053042266, "id": "web.box", "memoryLimitBytes": 4294967296, "memoryUsageBytes": 896417792, "networkRxBytes": 107392511, "networkTxBytes": 258838349, "numProcesses": 148},
+  {"blockReadBytes": 0, "blockWriteBytes": 4096, "cpuUsageUsec": 1500000, "cpuUtilization": 0.0, "id": "db", "memoryLimitBytes": 1073741824, "memoryUsageBytes": 52428800, "networkRxBytes": 10, "networkTxBytes": 20, "numProcesses": 3}
+]

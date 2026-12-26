@@ -1,0 +1,7 @@
+    1 Sun Dec 20 02:16:41 2026     112:16.60 /sbin/launchd
+  375 Sat Dec 26 18:17:15 2026       0:00.00 /bin/sh
+  378 Sat Dec 26 18:17:15 2026       0:00.03 /opt/homebrew/bin/git
+  402 Sat Dec 26 10:00:00 2026    1179:48.94 /Applications/Some App.app/Contents/MacOS/Some App
+  410 Sat Dec 26 10:00:01 2026       0:01.50 Core Audio Driver (Example.driver)
+  411 Sat Dec 26 10:00:02 2026       0:02.00 node
+  412 Sat Dec 26 10:00:03 2026       0:03.00 node
