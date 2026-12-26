@@ -83,21 +83,28 @@ def short_name(comm):
 
 
 def parse_ps(text):
-    """`LC_ALL=C ps -A -o pid=,lstart=,time=,comm=` の字を (key, name, cpu 秒) の list にする。
+    """`LC_ALL=C ps -A -o pid=,lstart=,time=,comm=` の字を ((key, name, cpu 秒) の list, 読めない行の数) にする。
 
     key は pid と起きた時刻の組（同じ pid が別の process に替わっても取り違えない）。
     lstart は `Sun Dec 20 02:16:41 2026` の 5 語。comm は空白を含みうるので、残りを丸ごと取る。
+    読めない行（語が足りない・time の字が知らない形）は飛ばして数える（1 行で process の部分をみな落とさない）。
     """
     out = []
+    bad = 0
     for line in text.splitlines():
-        words = line.split(None, 7)
-        if len(words) < 8:
+        if not line.strip():
             continue
-        pid = words[0]
+        words = line.split(None, 7)
+        try:
+            if len(words) < 8:
+                raise ValueError("語が足りない")
+            cpu = parse_cputime(words[6])
+        except ValueError:
+            bad += 1
+            continue
         start = " ".join(words[1:6])
-        cpu = parse_cputime(words[6])
-        out.append(("%s|%s" % (pid, start), short_name(words[7].strip()), cpu))
-    return out
+        out.append(("%s|%s" % (words[0], start), short_name(words[7].strip()), cpu))
+    return out, bad
 
 
 # --- process の counter -----------------------------------------------------
@@ -107,8 +114,8 @@ def update_processes(state, procs, now):
     """前の回の状態と今の ps から、名ごとの CPU の counter を進める。
 
     - process ごとの増えは、同じ key（pid と起きた時刻）の前の回の CPU 時間との差。初めて見た key は 0。
-    - 名ごとに増えを足し、この回の増えの上位 TOP_N の名は自分の counter に、ほかは "other" に足す。
-      どの counter も減らない。上位に入った名の counter は、入った時の増えから数え始める。
+    - 名ごとに増えを足し、この回の増えの上位 TOP_N の名と、もう counter を持つ名は自分の counter に、
+      ほかは "other" に足す。どの counter も減らない。上位に入った名の counter は、入った時の増えから数え始める。
     - 上位に KEEP_SECONDS の間入らなかった名は、状態から消す（系列も出さなくなる）。
     新しい状態を返す。
     """
@@ -129,9 +136,11 @@ def update_processes(state, procs, now):
 
     ranked = sorted(deltas.items(), key=lambda kv: (-kv[1], kv[0]))
     top = [name for name, _ in ranked if name != "other"][:TOP_N]
-    other = sum(d for name, d in ranked if name not in top)
-    for name in top:
+    own = set(top) | set(n for n in deltas if n in totals and n != "other")
+    other = sum(d for name, d in ranked if name not in own)
+    for name in own:
         totals[name] = totals.get(name, 0.0) + deltas[name]
+    for name in top:
         seen[name] = now
     totals["other"] = totals.get("other", 0.0) + other
 
@@ -208,6 +217,8 @@ def render(containers, pressure, totals, job):
             w.metric("job_duration_seconds", "gauge", "部分ごとに、この回の読みにかかった秒。", job["duration"][part], [("part", part)])
     for part in PARTS:
         w.metric("job_errors_total", "counter", "部分ごとに、読めなかった回の累計。", job["errors"].get(part, 0), [("part", part)])
+    w.metric("job_bad_lines_total", "counter", "ps の出力のうち、読めずに飛ばした行の累計。", job.get("bad_lines", 0))
+    w.metric("job_skipped_total", "counter", "前の回がまだ動いていて飛ばした回の累計。", job.get("skipped", 0))
     return w.text()
 
 
@@ -232,6 +243,23 @@ def load_state(path):
         if not isinstance(e, FileNotFoundError):
             print("状態の file を読めないので空から始める: %s" % e, file=sys.stderr)
         return {}
+
+
+def skipped_path(state_path):
+    return state_path + ".skipped"
+
+
+def read_skipped(state_path):
+    """飛ばした回の数（lock を取れなかった回が、状態の file でなく別の file に足す）。"""
+    try:
+        with open(skipped_path(state_path), encoding="utf-8") as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def count_skipped(state_path):
+    write_atomic(skipped_path(state_path), "%d\n" % (read_skipped(state_path) + 1))
 
 
 # --- 1 回 -------------------------------------------------------------------
@@ -264,6 +292,8 @@ def once(textfile, state_path, readers=None, clock=time.time):
     job = {
         "last_success": dict(job.get("last_success", {})),
         "errors": dict(job.get("errors", {})),
+        "bad_lines": int(job.get("bad_lines", 0)),
+        "skipped": read_skipped(state_path),
         "duration": {},
     }
     got = {}
@@ -282,13 +312,18 @@ def once(textfile, state_path, readers=None, clock=time.time):
     proc_state = state.get("process", {})
     totals = None
     if "process" in got:
-        proc_state = update_processes(proc_state, got["process"], clock())
+        procs, bad = got["process"]
+        job["bad_lines"] += bad
+        proc_state = update_processes(proc_state, procs, clock())
         totals = proc_state["totals"]
     elif proc_state.get("totals"):
         totals = proc_state["totals"]
 
     write_atomic(textfile, render(got.get("container"), got.get("pressure"), totals, job))
-    new_state = {"process": proc_state, "job": {"last_success": job["last_success"], "errors": job["errors"]}}
+    new_state = {
+        "process": proc_state,
+        "job": {"last_success": job["last_success"], "errors": job["errors"], "bad_lines": job["bad_lines"]},
+    }
     write_atomic(state_path, json.dumps(new_state, ensure_ascii=False, sort_keys=True))
     return 0
 
@@ -305,6 +340,7 @@ def main(argv=None):
         except BlockingIOError:
             # 前の回がまだ動いている（30 秒を越えた）。この回は飛ばす。
             print("前の回がまだ動いているので、この回は飛ばす", file=sys.stderr)
+            count_skipped(args.state)
             return 0
         return once(args.textfile, args.state)
 

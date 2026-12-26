@@ -55,8 +55,8 @@ class ParseTest(unittest.TestCase):
             job.parse_cputime("1:2:3:4")
 
     def test_ps(self):
-        rows = job.parse_ps(fixture("ps.txt"))
-        self.assertEqual(len(rows), 7)
+        rows, bad = job.parse_ps(fixture("ps.txt"))
+        self.assertEqual((len(rows), bad), (7, 0))
         key, name, cpu = rows[0]
         self.assertEqual(key, "1|Sun Dec 20 02:16:41 2026")
         self.assertEqual(name, "launchd")
@@ -64,6 +64,11 @@ class ParseTest(unittest.TestCase):
         # 空白を含む path は最後の部分、path でない名はそのまま。
         self.assertEqual(rows[3][1], "Some App")
         self.assertEqual(rows[4][1], "Core Audio Driver (Example.driver)")
+
+    def test_ps_bad_line_skipped(self):
+        text = fixture("ps.txt") + "  999 Sat Dec 26 10:00:00 2026 1:2:3:4 weird\n  998 short\n"
+        rows, bad = job.parse_ps(text)
+        self.assertEqual((len(rows), bad), (7, 2))
 
     def test_short_name_limit(self):
         self.assertEqual(len(job.short_name("/x/" + "a" * 300)), job.NAME_MAX)
@@ -103,6 +108,23 @@ class ProcessCounterTest(unittest.TestCase):
         for name, value in before.items():
             self.assertGreaterEqual(s["totals"][name], value)
         self.assertAlmostEqual(sum(s["totals"].values()), sum(before.values()) + 500)
+
+    def test_name_with_counter_keeps_own_outside_top(self):
+        names = ["p%02d" % i for i in range(12)]
+        keys = ["%d|%s" % (i, START_A) for i in range(12)]
+        s = job.update_processes({}, [(k, n, 0.0) for k, n in zip(keys, names)], 0)
+        # p00 だけが増えて上位に入り、counter を持つ。
+        s = job.update_processes(s, [(k, n, 5.0 if n == "p00" else 0.0) for k, n in zip(keys, names)], 30)
+        self.assertAlmostEqual(s["totals"]["p00"], 5.0)
+        # 次の回、p00 は 11 位（ほかの 11 の名が多く増えた）でも、自分の counter に足す。
+        s = job.update_processes(s, [(k, n, 6.0 if n == "p00" else 10.0) for k, n in zip(keys, names)], 60)
+        self.assertAlmostEqual(s["totals"]["p00"], 6.0)
+        self.assertAlmostEqual(s["totals"]["other"], 10.0)
+
+    def test_real_other_name_goes_to_other(self):
+        s = job.update_processes({}, [("1|" + START_A, "other", 0.0)], 0)
+        s = job.update_processes(s, [("1|" + START_A, "other", 2.0)], 30)
+        self.assertEqual(s["totals"], {"other": 2.0})
 
     def test_forget_after_keep_seconds(self):
         s = job.update_processes({}, [("1|" + START_A, "a", 0.0)], 0)
@@ -191,6 +213,27 @@ class OnceTest(unittest.TestCase):
         self.assertIn('machine_metrics_job_last_success_timestamp_seconds{part="container"} 1000.0\n', text)
         self.assertIn("machine_metrics_memory_pressure_level 1\n", text)
 
+    def test_process_fails_keeps_previous_totals(self):
+        ps1 = ps_line(5, START_A, "0:01.00", "w")
+        ps2 = ps_line(5, START_A, "0:03.00", "w")
+        job.once(self.textfile, self.state, self.readers(ps1), self.clock)
+        self.now[0] += 30
+        job.once(self.textfile, self.state, self.readers(ps2), self.clock)
+        self.now[0] += 30
+        job.once(self.textfile, self.state, self.readers(ps2, fail=("process",)), self.clock)
+        # 落ちた回も counter を書き続ける（消えて戻ると rate() が乱れる）。
+        text = self.read()
+        self.assertIn('machine_metrics_process_cpu_seconds_total{name="w"} 2.0\n', text)
+        self.assertIn('machine_metrics_job_errors_total{part="process"} 1\n', text)
+        self.now[0] += 30
+        job.once(self.textfile, self.state, self.readers(ps_line(5, START_A, "0:04.00", "w")), self.clock)
+        self.assertIn('machine_metrics_process_cpu_seconds_total{name="w"} 3.0\n', self.read())
+
+    def test_bad_lines_counted(self):
+        text = ps_line(5, START_A, "0:01.00", "w") + "\n  6 broken\n"
+        job.once(self.textfile, self.state, self.readers(text), self.clock)
+        self.assertIn("machine_metrics_job_bad_lines_total 1\n", self.read())
+
     def test_broken_state_starts_over(self):
         with open(self.state, "w") as f:
             f.write("{壊れた")
@@ -204,8 +247,12 @@ class OnceTest(unittest.TestCase):
         with open(self.state + ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             rc = job.main(["--textfile", self.textfile, "--state", self.state])
-        self.assertEqual(rc, 0)
+            rc2 = job.main(["--textfile", self.textfile, "--state", self.state])
+        self.assertEqual((rc, rc2), (0, 0))
         self.assertFalse(os.path.exists(self.textfile))
+        # 飛ばした回は、次に動いた回が数えて出す。
+        job.once(self.textfile, self.state, self.readers(ps_line(5, START_A, "0:01.00", "w")), self.clock)
+        self.assertIn("machine_metrics_job_skipped_total 2\n", self.read())
 
 
 if __name__ == "__main__":

@@ -25,6 +25,8 @@ job（`job/machine_metrics_job.py`）が 30 秒ごとに textfile に書き、no
 | `machine_metrics_job_last_success_timestamp_seconds` | gauge | `part`（`container`・`pressure`・`process`） | 部分ごとに、最後に読めた時刻 |
 | `machine_metrics_job_duration_seconds` | gauge | `part` | この回の読みにかかった秒 |
 | `machine_metrics_job_errors_total` | counter | `part` | 読めなかった回の累計 |
+| `machine_metrics_job_bad_lines_total` | counter | — | `ps` の出力のうち、読めずに飛ばした行の累計（その行の process だけを数えない） |
+| `machine_metrics_job_skipped_total` | counter | — | 前の回がまだ動いていて飛ばした回の累計（次に動いた回が出す） |
 
 `id` は container の名。
 
@@ -32,8 +34,9 @@ job（`job/machine_metrics_job.py`）が 30 秒ごとに textfile に書き、no
 
 - `ps -A`（root を含む全ての process）の CPU 時間を、process ごとに前の回との差で数える。process は pid と起きた時刻の組で見分ける（同じ pid が別の process に替わっても取り違えない）。初めて見た process は、次の回から数える。
 - 名は `comm` の path の最後の部分（64 字まで）。
-- 毎回、増えの上位 10 の名は自分の counter に、ほかは `name="other"` に足す。だから名の counter は「その名が上位 10 に入っていた間の CPU」で、全ての名の和が host の process の CPU の和になる。どの counter も減らない。
-- 1 時間上位に入らなかった名は、系列を出さなくなる（また入れば 0 から数え直す。`rate()` は 0 戻りとして扱う）。
+- 毎回、増えの上位 10 の名と、もう counter を持つ名は自分の counter に、ほかは `name="other"` に足す。だから名の counter は「その名が初めて上位 10 に入ってからの CPU」で、全ての名の和が host の process の CPU の和になる。どの counter も減らない。本物の `other` という名の process は `other` に入る。
+- 1 時間上位に入らなかった名は、系列を出さなくなる（その後の増えは `other` に入る。また入れば 0 から数え直す。`rate()` は 0 戻りとして扱う）。
+- process の部分が読めなかった回も、前の回の counter を書き続ける（系列が消えて戻ると `rate()` が乱れるため）。
 - 状態は `--state` の file に持つ。無い・壊れた時は 0 から数え直す。
 
 ### 欠けの見方
