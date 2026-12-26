@@ -1,0 +1,88 @@
+// この repo（とその上の folder）で、roster でメンバーを起こしたときの設定。書いていない欄は既定のまま。
+{
+  // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
+  // CI（.github/workflows/ci.yml の lint と test）と同じ物。試験は host の /usr/bin/python3（3.9）で流す。
+  "push": {
+    "checks": [
+      {
+        "name": "lint",
+        "run": ["ci/lint.sh"],
+      },
+      {
+        "name": "test",
+        "run": ["/usr/bin/python3", "-m", "unittest", "discover", "-s", "tests", "-t", "."],
+      },
+    ],
+  },
+  "infra": {
+    // 値を保存する Prometheus（container の machine-metrics.box と volume machine-metrics-data-v1）。
+    // 止めると、host の agent が貯める 24 時間を過ぎた値を失い、lightboard が値を読めなくなる。volume を消すと 90 日ぶんの値を失う。
+    // 起こす・止める・版を上げるのは「TPM に相談」（guard: tpm。DevOps Engineer メンバーだけが打てる）。
+    // 起こし方は docs/run.md。持ち主（owner）は ai の設定に書く（repo の宣言の owner は読まれない）。
+    // roster の guard の当て方（roster の docs-site の設定のページの「環境の手続き」）のうち、要るところだけ:
+    // - 項目は命令の語で当てる。間に旗や値が挟まってもよい。container の命令の旗はそろえてから当てるので、
+    //   --name=machine-metrics.box・--volume=machine-metrics-data-v1:/prometheus も、下の項目で当たる。
+    // - 名を宣言した container・volume を的にする container の命令は、ここに書いていない動詞（exec・cp など）でも止まる。
+    //   読むだけの logs・inspect・stats・ls は通る。
+    "machine-metrics": {
+      "guard": "tpm",
+      "match": [
+        "--name machine-metrics.box",
+        "container start machine-metrics.box",
+        "container stop machine-metrics.box",
+        "container kill machine-metrics.box",
+        "container delete machine-metrics.box",
+        "container rm machine-metrics.box",
+        "-v machine-metrics-data*",
+        "container volume delete machine-metrics-data*",
+        "container volume rm machine-metrics-data*",
+        "container v delete machine-metrics-data*",
+        "container v rm machine-metrics-data*",
+      ],
+      // host を起こし直した後に、CEO の roster setup が起こす container と、起こした後に確かめる URL
+      // （roster の docs-site の運用のページの「設定が宣言した container（段 8）」）。container が無い間は、setup は起こさずに飛ばす。
+      // version は書かない（公式の Prometheus の image で動かし、この repo の vX.Y.Z の tag とは版が合わないため）。
+      "start": ["machine-metrics.box"],
+      "healthz": "http://127.0.0.1:8810/-/healthy",
+    },
+    // host の常駐の 3 つ（launchd の io.github.uraitakahito.machine-metrics.node-exporter・.agent・.job）と、
+    // Homebrew で入れて版を留めた prometheus・node_exporter。止めると値が取れなくなる。CEO が入れた物で、メンバーは勝手に止めない。
+    // 名（--name・-v）を宣言しない環境なので、項目は語が続けて並ぶ時だけ当たる（間に挟まってよいのは旗とその値だけ）。
+    // 語は丸ごとの一致で、末尾の * だけ前方一致。uid は 501。
+    // 当たらない形（守りの外）: launchctl kill のほかの signal の字・~/Library/… の書き方（shell が開く前の字で当てるため）・pid を名指す kill・
+    // 引数の無い brew upgrade（版は brew pin で留まる）・install.sh と uninstall.sh（中の launchctl は当てない）。
+    // pkill・killall と pid を名指さない kill は、roster の guard がこの宣言と関わりなく、どのメンバーからも止める（台帳 #89）。
+    "machine-metrics-host": {
+      "guard": "tpm",
+      "match": [
+        "launchctl bootout gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl bootout gui/501 /Users/takahito/Library/LaunchAgents/io.github.uraitakahito.machine-metrics*",
+        "launchctl bootstrap gui/501 /Users/takahito/Library/LaunchAgents/io.github.uraitakahito.machine-metrics*",
+        "launchctl kickstart gui/501/io.github.uraitakahito.machine-metrics*",
+        // kill は signal の語が名の前に来る（* だけの語は書けない）ので、よく使う形を並べる。ほかの signal の字は当たらない。
+        "launchctl kill SIG* gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill TERM gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill KILL gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill HUP gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill INT gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill 9 gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl kill 15 gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl disable gui/501/io.github.uraitakahito.machine-metrics*",
+        "launchctl unload /Users/takahito/Library/LaunchAgents/io.github.uraitakahito.machine-metrics*",
+        "launchctl load /Users/takahito/Library/LaunchAgents/io.github.uraitakahito.machine-metrics*",
+        "launchctl remove io.github.uraitakahito.machine-metrics*",
+        "launchctl stop io.github.uraitakahito.machine-metrics*",
+        "brew uninstall prometheus",
+        "brew uninstall node_exporter",
+        "brew remove prometheus",
+        "brew remove node_exporter",
+        "brew rm prometheus",
+        "brew rm node_exporter",
+        "brew upgrade prometheus",
+        "brew upgrade node_exporter",
+        "brew unpin prometheus",
+        "brew unpin node_exporter",
+      ],
+    },
+  },
+}
