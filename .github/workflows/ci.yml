@@ -1,0 +1,28 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+# action は commit の SHA で固定する（tag は後から中身が替わりうる）。
+# macOS の runner は使わない（launchd・container の手元の確かめは、入れた後に手元でする）。
+jobs:
+  # shell の script を shellcheck で見る（ubuntu の runner に入っている shellcheck を使う）。
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: shellcheck --version
+      - run: ci/lint.sh
+  # 試験を、host の /usr/bin/python3（Command Line Tools の 3.9）と同じ版で流す。
+  # image は Docker Hub の回数の限りを避けて ECR Public から取り、linux/amd64 の digest で留める。
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: public.ecr.aws/docker/library/python:3.9-slim@sha256:dad5b29e3506c35e0fd222736f4d4ef25d21b219acdd73f7bb41d59996ca8e0d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: python3 --version
+      - run: python3 -m unittest discover -s tests -t . -v
