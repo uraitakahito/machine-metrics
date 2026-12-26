@@ -1,12 +1,21 @@
 // この repo（とその上の folder）で、roster でメンバーを起こしたときの設定。書いていない欄は既定のまま。
 {
   // roster push が、push の前に流す確かめ（書き方は roster の docs-site の設定のページの「push の前の確かめ」）。
-  // CI（.github/workflows/ci.yml の lint と test）と同じ物。試験は host の /usr/bin/python3（3.9）で流す。
+  // CI（.github/workflows/ci.yml の lint・test と、config の test-install）と同じ物。試験は host の /usr/bin/python3（3.9）で流す。
+  // promtool の照らし（job config の残り）は、手元に promtool が無いので CI に任せる。
   "push": {
     "checks": [
       {
         "name": "lint",
         "run": ["ci/lint.sh"],
+      },
+      {
+        "name": "test-pull-image",
+        "run": ["ci/test-pull-image.sh"],
+      },
+      {
+        "name": "test-install",
+        "run": ["ci/test-install.sh"],
       },
       {
         "name": "test",
@@ -49,7 +58,7 @@
     // Homebrew で入れて版を留めた prometheus・node_exporter。止めると値が取れなくなる。CEO が入れた物で、メンバーは勝手に止めない。
     // 名（--name・-v）を宣言しない環境なので、項目は語が続けて並ぶ時だけ当たる（間に挟まってよいのは旗とその値だけ）。
     // 語は丸ごとの一致で、末尾の * だけ前方一致。uid は 501。
-    // 当たらない形（守りの外）: launchctl kill のほかの signal の字・~/Library/… の書き方（shell が開く前の字で当てるため）・pid を名指す kill・
+    // 当たらない形（守りの外）: launchctl kill のほかの signal の字・~/Library/…・$HOME/Library/… の書き方と gui/$(id -u)・gui/$UID（shell が開く前の字で当てるため。字で /Users/takahito・gui/501 と書いた形だけ当たる）・pid を名指す kill・
     // 引数の無い brew upgrade（版は brew pin で留まる）・install.sh と uninstall.sh（中の launchctl は当てない）。
     // pkill・killall と pid を名指さない kill は、roster の guard がこの宣言と関わりなく、どのメンバーからも止める（台帳 #89）。
     "machine-metrics-host": {

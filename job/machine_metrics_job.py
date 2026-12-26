@@ -293,6 +293,7 @@ def once(textfile, state_path, readers=None, clock=time.time):
         "last_success": dict(job.get("last_success", {})),
         "errors": dict(job.get("errors", {})),
         "bad_lines": int(job.get("bad_lines", 0)),
+        "failing": list(job.get("failing", [])),
         "skipped": read_skipped(state_path),
         "duration": {},
     }
@@ -303,8 +304,14 @@ def once(textfile, state_path, readers=None, clock=time.time):
             got[part] = readers[part]()
         except Exception as e:  # noqa: BLE001 部分ごとに飛ばし、ほかの部分は書く
             job["errors"][part] = job["errors"].get(part, 0) + 1
-            print("%s を読めない: %s: %s" % (part, type(e).__name__, e), file=sys.stderr)
+            # log に書くのは、読めなくなった初めの回だけ（続く回の数は job_errors_total で分かる。log を増やし続けない）。
+            if part not in job["failing"]:
+                job["failing"].append(part)
+                print("%s を読めない（直るまで、続く回は log に書かない）: %s: %s" % (part, type(e).__name__, e), file=sys.stderr)
             continue
+        if part in job["failing"]:
+            job["failing"].remove(part)
+            print("%s をまた読めた" % part, file=sys.stderr)
         ended = clock()
         job["duration"][part] = ended - began
         job["last_success"][part] = ended
@@ -322,7 +329,12 @@ def once(textfile, state_path, readers=None, clock=time.time):
     write_atomic(textfile, render(got.get("container"), got.get("pressure"), totals, job))
     new_state = {
         "process": proc_state,
-        "job": {"last_success": job["last_success"], "errors": job["errors"], "bad_lines": job["bad_lines"]},
+        "job": {
+            "last_success": job["last_success"],
+            "errors": job["errors"],
+            "bad_lines": job["bad_lines"],
+            "failing": job["failing"],
+        },
     }
     write_atomic(state_path, json.dumps(new_state, ensure_ascii=False, sort_keys=True))
     return 0

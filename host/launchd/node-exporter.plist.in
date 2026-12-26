@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>io.github.uraitakahito.machine-metrics.node-exporter</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@BREW@/bin/node_exporter</string>
+    <string>--web.listen-address=127.0.0.1:9100</string>
+    <string>--collector.textfile.directory=@DATA@/textfile</string>
+    <string>--collector.netdev.device-exclude=^(vmenet|bridge).*</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+  <key>StandardOutPath</key>
+  <string>@LOGS@/node-exporter.log</string>
+  <key>StandardErrorPath</key>
+  <string>@LOGS@/node-exporter.log</string>
+</dict>
+</plist>
