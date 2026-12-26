@@ -35,7 +35,7 @@ image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で�
    ```sh
    container run -d --name machine-metrics.box -p 127.0.0.1:8810:9090 \
      -v machine-metrics-data-v1:/prometheus \
-     -v /Users/takahito/projects/ai/machine-metrics/container:/etc/machine-metrics:ro \
+     -v /Users/takahito/projects/machine-metrics-team/machine-metrics/container:/etc/machine-metrics:ro \
      quay.io/prometheus/prometheus:v3.17.0@sha256:edf14390f821ce04e6544c7e32624348af1e366f896774009b22ca626f8fc6e7 \
      --config.file=/etc/machine-metrics/prometheus.yml \
      --storage.tsdb.path=/prometheus \
@@ -62,7 +62,7 @@ host を起こし直した後は、CEO の `roster setup` が `container start m
 
 ```sh
 brew install prometheus node_exporter && brew pin prometheus node_exporter
-/Users/takahito/projects/ai/machine-metrics/host/install.sh
+/Users/takahito/projects/machine-metrics-team/machine-metrics/host/install.sh
 ```
 
 `install.sh` は、job と agent の設定を `~/Library/Application Support/machine-metrics/` に写し、plist を `~/Library/LaunchAgents/` に置いて `launchctl bootstrap` で起こす。打ち直してよい（起こし直す）。job は macOS の `/usr/bin/python3`（Command Line Tools）で動く。Command Line Tools が無いと、入れる案内の窓が出て job が進まない。
