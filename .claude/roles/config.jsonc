@@ -27,7 +27,7 @@
     // 値を保存する Prometheus（container の machine-metrics.box と volume machine-metrics-data-v1）。
     // 止めると、host の agent が貯める 24 時間を過ぎた値を失い、lightboard が値を読めなくなる。volume を消すと 90 日ぶんの値を失う。
     // 起こす・止める・版を上げるのは「TPM に相談」（guard: tpm。DevOps Engineer メンバーだけが打てる）。
-    // 起こし方は docs/run.md。持ち主（owner）は ai の設定に書く（repo の宣言の owner は読まれない）。
+    // 起こし方は docs/run.md。持ち主（owner）は、この repo を folders に書いた班の設定（ai・machine-metrics-team など）に書く（repo の宣言の owner は読まれない）。
     // roster の guard の当て方（roster の docs-site の設定のページの「環境の手続き」）のうち、要るところだけ:
     // - 項目は命令の語で当てる。間に旗や値が挟まってもよい。container の命令の旗はそろえてから当てるので、
     //   --name=machine-metrics.box・--volume=machine-metrics-data-v1:/prometheus も、下の項目で当たる。
