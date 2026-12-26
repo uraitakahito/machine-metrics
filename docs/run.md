@@ -81,7 +81,7 @@ log は `~/Library/Logs/machine-metrics/`（job は読めない時だけ書く�
 
 ## 版を上げる
 
-- container の Prometheus: 新しい版の digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file と CI（`.github/workflows/ci.yml` の `config`）の digest を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
+- container の Prometheus: 新しい版の digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file（linux/arm64 の digest）と `ci/images.env`（CI の promtool。linux/amd64 の digest）を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
 - host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じ版にそろえて、CEO が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入った版は `prometheus --version`・`node_exporter --version` で見る。
 
 ## 止める・戻す

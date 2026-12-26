@@ -9,6 +9,7 @@ permissions:
 # macOS の runner は使わない（launchd・container の手元の確かめは、入れた後に手元でする）。
 jobs:
   # shell の script を shellcheck で見る（ubuntu の runner に入っている shellcheck を使う）。
+  # ci/pull-image.sh の試験（偽の docker で、取り直しの道を見る）も流す。
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -16,31 +17,37 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: shellcheck --version
       - run: ci/lint.sh
+      - run: ci/test-pull-image.sh
   # 試験を、host の /usr/bin/python3（Command Line Tools の 3.9）と同じ版で流す。
-  # image は Docker Hub の回数の限りを避けて ECR Public から取り、linux/amd64 の digest で留める。
+  # image は ci/images.env の物を ci/pull-image.sh で先に取る（registry の一時の断りで落ちないよう、取りだけをやり直す。8 分まで）。
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    container: public.ecr.aws/docker/library/python:3.9-slim@sha256:dad5b29e3506c35e0fd222736f4d4ef25d21b219acdd73f7bb41d59996ca8e0d
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: python3 --version
-      - run: python3 -m unittest discover -s tests -t . -v
-  # 設定と job の出力を、公式の image の promtool で照らす。image は linux/amd64 の digest で留める（host で動かすのと同じ v3.17.0）。
+      - run: ci/pull-image.sh ci/images.env
+      - run: |
+          . ci/images.env
+          docker run --rm -v "$PWD:/w:ro" -w /w -e PYTHONDONTWRITEBYTECODE=1 "$PYTHON_IMAGE" sh -c 'python3 --version && python3 -m unittest discover -s tests -t . -v'
+  # 設定と job の出力を、公式の image の promtool で照らす。
   # prometheus の image は busybox なので job の container にせず、runner の docker で promtool だけを打つ。
   config:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      PROMETHEUS_IMAGE: quay.io/prometheus/prometheus:v3.17.0@sha256:d186bac2228c7c13e8e5f882c19239eaea083061282dc8e9586450fcea049bc9
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker pull "$PROMETHEUS_IMAGE"
+      - run: ci/pull-image.sh ci/images.env
       - name: host の agent の設定
-        run: docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config --agent host/agent.yml
+        run: |
+          . ci/images.env
+          docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config --agent host/agent.yml
       - name: container の Prometheus の設定
-        run: docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config container/prometheus.yml
+        run: |
+          . ci/images.env
+          docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool "$PROMETHEUS_IMAGE" check config container/prometheus.yml
       - name: job の出力の字
-        run: python3 ci/render-sample.py | docker run --rm -i --entrypoint promtool "$PROMETHEUS_IMAGE" check metrics
+        run: |
+          . ci/images.env
+          python3 ci/render-sample.py | docker run --rm -i --entrypoint promtool "$PROMETHEUS_IMAGE" check metrics
       - name: host/install.sh が置く file
         run: ci/test-install.sh
