@@ -30,7 +30,7 @@ image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で�
      -R 65534:65534 /prometheus
    ```
 
-2. 起こす。受けの口に合言葉は無い（127.0.0.1 と container の網の中だけ）ので、`--web.enable-lifecycle`（`/-/quit` で止められる）と `--web.enable-admin-api`（系列を消せる）は付けない。
+2. 起こす。受けの口に合言葉は無い（127.0.0.1 と container の網の中だけ）ので、`--web.enable-lifecycle`（`/-/quit` で止められる）と `--web.enable-admin-api`（系列を消せる）は付けない。`--web.cors.origin` は既定の `.*` だとどの源にも `Access-Control-Allow-Origin` を返し、ブラウザで開いたほかの源のページから読み書き（remote write の受け口も含む）されうるので、`http://127.0.0.1:8810` だけに絞る（ブラウザから直に読む物は無く、読むのは server だけ）。
 
    ```sh
    container run -d --name machine-metrics.box -p 127.0.0.1:8810:9090 \
@@ -41,14 +41,15 @@ image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で�
      --storage.tsdb.path=/prometheus \
      --storage.tsdb.retention.time=90d \
      --storage.tsdb.retention.size=5GB \
-     --web.enable-remote-write-receiver
+     --web.enable-remote-write-receiver \
+     --web.cors.origin='http://127\.0\.0\.1:8810'
    ```
 
 3. 確かめる。
 
    ```sh
    curl -s http://127.0.0.1:8810/-/healthy        # Prometheus Server is Healthy.
-   curl -s http://127.0.0.1:8810/api/v1/status/flags | grep -E 'retention|remote-write-receiver|lifecycle|admin'
+   curl -s http://127.0.0.1:8810/api/v1/status/flags | grep -E 'retention|remote-write-receiver|cors|lifecycle|admin'
    ```
 
    網の中から名で届くか（lightboard が読む道）は、使い捨ての container で 1 度見る:
