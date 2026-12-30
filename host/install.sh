@@ -80,7 +80,7 @@ for name in "${labels[@]}"; do
   [ -n "$ok" ] || failed+=("$name")
 done
 if [ "${#failed[@]}" -gt 0 ]; then
-  echo "入らなかった: ${failed[*]}（launchctl print $prefix… で様子を見て、install.sh を打ち直す）" >&2
+  echo "入らなかった: ${failed[*]}（launchctl print ${prefix}… で様子を見て、install.sh を打ち直す）" >&2
   exit 1
 fi
 echo "入れて起こした: ${labels[*]}（確かめは docs/run.md の「host に入れる」）"
