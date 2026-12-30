@@ -29,7 +29,7 @@ check() { # 名・落とす頭・期待の終了コード・期待の出力・�
   if [ "$code" = "$3" ] && [ "$out" = "$4" ] && [ "$n" = "$5" ]; then
     echo "ok: $1"
   else
-    echo "NG: $1（終了 $code・出力 $out・回数 $n）"
+    echo "NG: $1（終了 ${code}・出力 ${out}・回数 ${n}）"
     fail=1
   fi
 }
