@@ -5,7 +5,7 @@
 | 物 | 誰が打つ | 置き場所 |
 |---|---|---|
 | container の Prometheus（`machine-metrics.box`） | DevOps Engineer メンバー（共有の環境。`.claude/roles/config.jsonc` の `infra` の `machine-metrics`） | volume `machine-metrics-data-v1`。host には `127.0.0.1:8810` にだけ出す |
-| host の常駐の 3 つ | CEO（自分の terminal で） | `~/Library/LaunchAgents/io.github.uraitakahito.machine-metrics.*.plist`・`~/Library/Application Support/machine-metrics/`・`~/Library/Logs/machine-metrics/` |
+| host の常駐の 3 つ | HUMAN（自分の terminal で） | `~/Library/LaunchAgents/io.github.uraitakahito.machine-metrics.*.plist`・`~/Library/Application Support/machine-metrics/`・`~/Library/Logs/machine-metrics/` |
 
 口: node_exporter `127.0.0.1:9100`・agent `127.0.0.1:9095`・container の Prometheus `127.0.0.1:8810`（container の中は 9090）。lightboard など同じ網の container からは `http://machine-metrics.box:9090` で読む。
 
@@ -55,9 +55,9 @@ image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で�
    網の中から名で届くか（lightboard が読む道）は、使い捨ての container で 1 度見る:
    `container run --rm --entrypoint wget quay.io/prometheus/prometheus:v3.17.0@sha256:edf14390f821ce04e6544c7e32624348af1e366f896774009b22ca626f8fc6e7 -qO- http://machine-metrics.box:9090/-/healthy`
 
-host を起こし直した後は、CEO の `roster setup` が `container start machine-metrics.box` で起こす（宣言の `start`）。止まっていた間の値は、host の agent が 24 時間まで貯めて後から送る。
+host を起こし直した後は、HUMAN の `roster setup` が `container start machine-metrics.box` で起こす（宣言の `start`）。止まっていた間の値は、host の agent が 24 時間まで貯めて後から送る。
 
-## host に入れる（CEO の手）
+## host に入れる（HUMAN の手）
 
 本体の checkout で打つ。
 
@@ -90,7 +90,7 @@ log は `~/Library/Logs/machine-metrics/`。job は、部分が読めなくな�
 ## 版を上げる
 
 - container の Prometheus: 新しい版の digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file（linux/arm64 の digest）と `ci/images.env`（CI の promtool。linux/amd64 の digest を写しの 3 つとも）を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
-- host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じ版にそろえて、CEO が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入った版は `prometheus --version`・`node_exporter --version` で見る。
+- host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じ版にそろえて、HUMAN が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入った版は `prometheus --version`・`node_exporter --version` で見る。
 
 ## 値の写しを取る（DevOps Engineer メンバー）
 
