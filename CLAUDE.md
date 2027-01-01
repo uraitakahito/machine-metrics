@@ -5,7 +5,7 @@
 ## 作り
 
 - host（launchd の常駐）: node_exporter（127.0.0.1:9100）・Prometheus の agent（127.0.0.1:9095。24 時間貯める）・container の値を取る job（30 秒ごと）。job は node_exporter の textfile の folder に `.prom` を書く。
-- 保存: container の Prometheus（`machine-metrics.box`。host には 127.0.0.1:8810 にだけ出す。90 日・上限 5 GB）。共有の環境なので、起こす・止める・版を上げるのは DevOps Engineer メンバー（`.claude/roles/config.jsonc` の `infra`）。
+- 保存: container の Prometheus（`machine-metrics.box`。host には 127.0.0.1:8810 にだけ出す。90 日・上限 5 GB）。共有の環境なので、起こす・止める・バージョンを上げるのは DevOps Engineer メンバー（`.claude/roles/config.jsonc` の `infra`）。
 - 値の名は `machine_metrics_` で始める。単位を名の終わりに付ける（`_seconds_total`・`_bytes`）。
 
 ## 決まり

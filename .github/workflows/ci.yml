@@ -18,7 +18,7 @@ jobs:
       - run: shellcheck --version
       - run: ci/lint.sh
       - run: ci/test-pull-image.sh
-  # 試験を、host の /usr/bin/python3（Command Line Tools の 3.9）と同じ版で流す。
+  # 試験を、host の /usr/bin/python3（Command Line Tools の 3.9）と同じバージョンで流す。
   # image は ci/images.env の写しを、ci/pull-image.sh が前から試して取る（取れた ref で起こす。docker は取った ref の名でしか引けない）。
   test:
     runs-on: ubuntu-latest
