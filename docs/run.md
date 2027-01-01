@@ -11,7 +11,7 @@
 
 ## container の Prometheus を起こす
 
-image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で留める）。設定（`container/prometheus.yml`）は、本体の checkout の `container/` を読むだけで mount する。本体の checkout は main のまま置く前提（ほかの branch に替える・動かす・消すと、次に起こし直した時（`roster setup`・版上げ）にその設定で起きるか、起きない。作業は worktree でする）。
+image は `quay.io/prometheus/prometheus:v3.17.0`（linux/arm64 の digest で留める）。設定（`container/prometheus.yml`）は、本体の checkout の `container/` を読むだけで mount する。本体の checkout は main のまま置く前提（ほかの branch に替える・動かす・消すと、次に起こし直した時（`roster setup`・バージョンを上げる時）にその設定で起きるか、起きない。作業は worktree でする）。
 
 1. volume を作り、image の user（nobody。65534）が書けるかを見る。
 
@@ -78,7 +78,7 @@ curl -s 'http://127.0.0.1:8810/api/v1/query?query=up' | grep -o '"job":"[a-z]*"'
 curl -s 'http://127.0.0.1:8810/api/v1/query?query=count(machine_metrics_container_cpu_seconds_total)'
 ```
 
-入った版を見る（container の Prometheus の v3.17.0 と違えば、結果のページに書き、「版を上げる」でそろえる）:
+入ったバージョンを見る（container の Prometheus の v3.17.0 と違えば、結果のページに書き、「バージョンを上げる」でそろえる）:
 
 ```sh
 prometheus --version | head -1
@@ -87,10 +87,10 @@ node_exporter --version | head -1
 
 log は `~/Library/Logs/machine-metrics/`。job は、部分が読めなくなった初めの回と、また読めた回だけ書く（続く回の数は `machine_metrics_job_errors_total`）。agent は送り先が止まっている間、試し直すたびに書く。log を回す仕組みは無い（newsyslog は root の設定）ので、大きくなったら消す（常駐は書き続けてよい）。
 
-## 版を上げる
+## バージョンを上げる
 
-- container の Prometheus: 新しい版の digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file（linux/arm64 の digest）と `ci/images.env`（CI の promtool。linux/amd64 の digest を写しの 3 つとも）を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
-- host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じ版にそろえて、HUMAN が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入った版は `prometheus --version`・`node_exporter --version` で見る。
+- container の Prometheus: 新しいバージョンの digest を引き（`roster image digest quay.io/prometheus/prometheus:<tag>`）、この file（linux/arm64 の digest）と `ci/images.env`（CI の promtool。linux/amd64 の digest を写しの 3 つとも）を替える PR を出す。merge の後に DevOps Engineer メンバーが `container stop machine-metrics.box`・`container rm machine-metrics.box` を打ち、「起こす」の 2 を新しい digest で打つ（volume はそのまま）。
+- host: `brew pin` で留めてある。上げる時は、container の Prometheus と同じバージョンにそろえて、HUMAN が `brew unpin prometheus node_exporter && brew upgrade prometheus node_exporter && brew pin prometheus node_exporter` と `host/install.sh` を打つ。入ったバージョンは `prometheus --version`・`node_exporter --version` で見る。
 
 ## 値の写しを取る（DevOps Engineer メンバー）
 

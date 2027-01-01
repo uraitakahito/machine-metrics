@@ -26,7 +26,7 @@
   "infra": {
     // 値を保存する Prometheus（container の machine-metrics.box と volume machine-metrics-data-v1）。
     // 止めると、host の agent が貯める 24 時間を過ぎた値を失い、lightboard が値を読めなくなる。volume を消すと 90 日ぶんの値を失う。
-    // 起こす・止める・版を上げるのは「TPM に相談」（guard: tpm。DevOps Engineer メンバーだけが打てる）。
+    // 起こす・止める・バージョンを上げるのは「TPM に相談」（guard: tpm。DevOps Engineer メンバーだけが打てる）。
     // 起こし方は docs/run.md。持ち主（owner）は、この repo を folders に書いた班の設定（ai・machine-metrics-team など）に書く（repo の宣言の owner は読まれない）。
     // roster の guard の当て方（roster の docs-site の設定のページの「環境の手続き」）のうち、要るところだけ:
     // - 項目は命令の語で当てる。間に旗や値が挟まってもよい。container の命令の旗はそろえてから当てるので、
@@ -50,16 +50,16 @@
       ],
       // host を起こし直した後に、HUMAN の roster setup が起こす container と、起こした後に確かめる URL
       // （roster の docs-site の運用のページの「設定が宣言した container（段 8）」）。container が無い間は、setup は起こさずに飛ばす。
-      // version は書かない（公式の Prometheus の image で動かし、この repo の vX.Y.Z の tag とは版が合わないため）。
+      // version は書かない（公式の Prometheus の image で動かし、この repo の vX.Y.Z の tag とはバージョンが合わないため）。
       "start": ["machine-metrics.box"],
       "healthz": "http://127.0.0.1:8810/-/healthy",
     },
     // host の常駐の 3 つ（launchd の io.github.uraitakahito.machine-metrics.node-exporter・.agent・.job）と、
-    // Homebrew で入れて版を留めた prometheus・node_exporter。止めると値が取れなくなる。HUMAN が入れた物で、メンバーは勝手に止めない。
+    // Homebrew で入れてバージョンを留めた prometheus・node_exporter。止めると値が取れなくなる。HUMAN が入れた物で、メンバーは勝手に止めない。
     // 名（--name・-v）を宣言しない環境なので、項目は語が続けて並ぶ時だけ当たる（間に挟まってよいのは旗とその値だけ）。
     // 語は丸ごとの一致で、末尾の * だけ前方一致。uid は 501。
     // 当たらない形（守りの外）: launchctl kill のほかの signal の字・~/Library/…・$HOME/Library/… の書き方と gui/$(id -u)・gui/$UID（shell が開く前の字で当てるため。字で /Users/takahito・gui/501 と書いた形だけ当たる）・pid を名指す kill・
-    // 引数の無い brew upgrade（版は brew pin で留まる）・install.sh と uninstall.sh（中の launchctl は当てない）。
+    // 引数の無い brew upgrade（バージョンは brew pin で留まる）・install.sh と uninstall.sh（中の launchctl は当てない）。
     // pkill・killall と pid を名指さない kill は、roster の guard がこの宣言と関わりなく、どのメンバーからも止める（台帳 #89）。
     "machine-metrics-host": {
       "guard": "tpm",
